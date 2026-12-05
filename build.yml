@@ -1,0 +1,63 @@
+name: Build Windows Installer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller pywebview pillow
+
+      - name: Make icon from bokal.png
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          if (Test-Path bokal.png) { python make_icon.py bokal.png }
+          else { Write-Host "bokal.png not found — placeholder" }
+
+      - name: Build EXE
+        run: pyinstaller build.spec --clean --noconfirm
+
+      - name: Verify EXE
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/BreweryCRM.exe)) { throw "EXE not built" }
+          Get-Item dist/BreweryCRM.exe | Format-List Name,Length
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build Installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Upload standalone EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: BreweryCRM-standalone
+          path: dist/BreweryCRM.exe
+          retention-days: 30
+
+      - name: Upload Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: BreweryCRM-Setup
+          path: installer/BreweryCRM_Setup_v8.exe
+          retention-days: 30
